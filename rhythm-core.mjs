@@ -142,3 +142,18 @@ export function judge(notes,kind,t,window=.16){
   const grade=delta<=.055?'PERFECT':delta<=.105?'GREAT':'GOOD';best.state='hit';
   return {grade,points:grade==='PERFECT'?100:grade==='GREAT'?70:40,delta:t-best.time,note:best};
 }
+
+// Versioned, validated browser-local calibration profile. No raw microphone samples.
+export function parseProfile(raw){
+ try{
+  const p=typeof raw==='string'?JSON.parse(raw):raw;
+  if(!p||p.version!==1)return null;
+  const m=p.model;
+  const vector=v=>Array.isArray(v)&&v.length===5&&v.every(Number.isFinite);
+  const validModel=m&&Array.isArray(m.centers)&&m.centers.length===2&&m.centers.every(vector)&&vector(m.scale)&&m.scale.every(x=>x>0)&&Number.isFinite(m.radius)&&m.radius>0&&Number.isFinite(m.separation)&&m.separation>=0;
+  const val=(x,lo,hi,fallback)=>Number.isFinite(x)?clamp(x,lo,hi):fallback;
+  return {version:1,model:validModel?m:null,deviceId:typeof p.deviceId==='string'?p.deviceId:'',sampleRate:Number.isFinite(p.sampleRate)?p.sampleRate:0,settings:{
+   sensitivity:val(p.settings?.sensitivity,.5,3,1),ringGuard:val(p.settings?.ringGuard,90,350,180),offset:val(p.settings?.offset,-150,150,0),song:Math.round(val(p.settings?.song,0,songs.length-1,0)),music:typeof p.settings?.music==='boolean'?p.settings.music:true
+  }};
+ }catch{return null}
+}

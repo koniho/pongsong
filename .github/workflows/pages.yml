@@ -19,12 +19,14 @@ jobs:
         with:
           node-version: '22'
       - name: Run game regression tests
-        run: node tests/game.test.mjs
+        run: |
+          node tests/game.test.mjs
+          node tests/rhythm.test.mjs
       - uses: actions/configure-pages@v5
       - name: Prepare static website
         run: |
           mkdir -p _site
-          cp index.html _site/
+          cp index.html rhythm.html rhythm-core.mjs table-worklet.mjs _site/
           touch _site/.nojekyll
       - uses: actions/upload-pages-artifact@v3
         with:

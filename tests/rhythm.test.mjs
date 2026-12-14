@@ -24,3 +24,13 @@ for(const s of songs){
  assert.ok(music.every(e=>e.time>=0&&e.time<s.bars*4*60/s.bpm&&e.duration>0));
 }
 console.log('PASS: all original arrangements, exact chart-to-drum synchronization, section transitions and playable strike spacing');
+
+for(const sr of [44100,48000]){
+ const drum=(t)=>t<0?0:.24*Math.exp(-t*36)*Math.sin(2*Math.PI*72*t);
+ const run=(signal,guard=.18)=>{const hits=[],det=new TransientDetector(sr,h=>hits.push(h));det.ringGuard=guard;for(let i=0;i<sr*.65;i+=128){let x=Float32Array.from({length:128},(_,j)=>signal((i+j)/sr));det.push(x,i/sr)}return hits};
+ assert.equal(run(t=>drum(t-.12)+.22*drum(t-.23)+.14*drum(t-.275)).length,1);
+ assert.equal(run(t=>drum(t-.12)+.92*drum(t-.23)).length,2);
+ assert.equal(run(t=>drum(t-.12)+.8*drum(t-.216)).length,2);
+ assert.equal(run(t=>drum(t-.12)+.16*drum(t-.255)).length,1);
+}
+console.log('PASS: resonant kick echo rejection, intentional 96/110 ms doubles preserved');

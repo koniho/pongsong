@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import {features,train,classify,TransientDetector,songs,chart,judge} from '../rhythm-core.mjs';
+import {features,train,classify,TransientDetector,songs,chart,judge,arrangement,section,stepTime} from '../rhythm-core.mjs';
 const synth=(kind,sr=48000,variant=0)=>Float32Array.from({length:Math.round(sr*.044)},(_,i)=>{let t=i/sr, f=(kind==='kick'?105:2100)*(1+variant*.025);return .19*Math.exp(-t*(kind==='kick'?65:100))*(Math.sin(2*Math.PI*f*t)+.12*Math.sin(2*Math.PI*f*2.7*t));});
 for(let sr of [44100,48000]){
  const k=Array.from({length:6},(_,i)=>features(synth('kick',sr,i),sr)),s=Array.from({length:6},(_,i)=>features(synth('snare',sr,i),sr)),m=train(k,s);
@@ -10,3 +10,17 @@ for(let sr of [44100,48000]){
 }
 for(const song of songs){const n=chart(song);assert.ok(n.length>=song.bars*4);assert.ok(n.every((x,i)=>!i||x.time>n[i-1].time));assert.equal(judge(n,'snare',0).grade,'MISS');assert.equal(judge(n,'kick',.025).grade,'PERFECT');assert.equal(judge(n,'kick',.025).grade,'MISS');assert.equal(judge(n,'snare',60/song.bpm+.09).grade,'GREAT');}
 console.log('PASS: kick/snare classifier, 44.1/48 kHz streaming onset timing, three charts, grading and duplicate rejection');
+
+for(const s of songs){
+ const notes=chart(s),music=arrangement(s),drums=music.filter(e=>e.kind==='kick'||e.kind==='snare');
+ assert.equal(notes.length,drums.length);
+ for(let i=0;i<notes.length;i++){
+  assert.equal(notes[i].time,drums[i].time);assert.equal(notes[i].kind,drums[i].kind);
+  if(i)assert.ok(notes[i].time-notes[i-1].time>=.086,'drum spacing shorter than detector cooldown');
+ }
+ assert.ok(music.every((e,i)=>!i||e.time>=music[i-1].time));
+ for(let k of ['bass','lead','stab','pad','hat'])assert.ok(music.some(e=>e.kind===k));
+ assert.equal(section(s,0),'INTRO');assert.equal(section(s,12),'BREAKDOWN');assert.equal(section(s,s.bars-1),'FINALE');
+ assert.ok(music.every(e=>e.time>=0&&e.time<s.bars*4*60/s.bpm&&e.duration>0));
+}
+console.log('PASS: all original arrangements, exact chart-to-drum synchronization, section transitions and playable strike spacing');

@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import {features,train,classify,TransientDetector,songs,chart,judge,arrangement,section,stepTime} from '../rhythm-core.mjs';
+import {features,train,classify,TransientDetector,songs,chart,judge,arrangement,section,stepTime,parseProfile} from '../rhythm-core.mjs';
 const synth=(kind,sr=48000,variant=0)=>Float32Array.from({length:Math.round(sr*.044)},(_,i)=>{let t=i/sr, f=(kind==='kick'?105:2100)*(1+variant*.025);return .19*Math.exp(-t*(kind==='kick'?65:100))*(Math.sin(2*Math.PI*f*t)+.12*Math.sin(2*Math.PI*f*2.7*t));});
 for(let sr of [44100,48000]){
  const k=Array.from({length:6},(_,i)=>features(synth('kick',sr,i),sr)),s=Array.from({length:6},(_,i)=>features(synth('snare',sr,i),sr)),m=train(k,s);
@@ -34,3 +34,14 @@ for(const sr of [44100,48000]){
  assert.equal(run(t=>drum(t-.12)+.16*drum(t-.255)).length,1);
 }
 console.log('PASS: resonant kick echo rejection, intentional 96/110 ms doubles preserved');
+
+const storedModel=train([[1,2,3,4,.2],[1.1,2,3,4,.2],[.9,2,3,4,.2]],[[5,6,7,8,.8],[5.1,6,7,8,.8],[4.9,6,7,8,.8]]);
+const saved={version:1,model:storedModel,deviceId:'test-device',sampleRate:48000,settings:{sensitivity:1.8,ringGuard:250,offset:-35,song:2,music:false}};
+const restored=parseProfile(JSON.stringify(saved));
+assert.equal(JSON.stringify(restored),JSON.stringify(saved));
+assert.equal(classify([1,2,3,4,.2],restored.model).kind,'kick');
+assert.equal(parseProfile('bad json'),null);assert.equal(parseProfile({version:2}),null);
+assert.equal(parseProfile({...saved,model:{...storedModel,scale:[0,1,1,1,1]}}).model,null);
+assert.equal(parseProfile({...saved,settings:{ringGuard:900}}).settings.ringGuard,350);
+assert.equal(parseProfile({...saved,model:null}).model,null);
+console.log('PASS: calibration round-trip, saved classification, settings bounds, corrupt profile recovery and forgetting calibration');

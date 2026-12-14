@@ -33,21 +33,37 @@ export function classify(f,model){
 }
 // Streaming transient detector. Timestamps refer to attack start, not the end of analysis.
 export class TransientDetector{
-  constructor(sr,onHit){this.sr=sr;this.onHit=onHit;this.floor=.0008;this.lastRms=0;this.coolUntil=0;this.capture=null;this.size=Math.round(sr*.044);this.sensitivity=1}
+  constructor(sr,onHit){
+    this.sr=sr;this.onHit=onHit;this.floor=.0008;this.lastRms=0;this.coolUntil=0;this.capture=null;
+    this.size=Math.round(sr*.044);this.sensitivity=1;this.ringGuard=.18;
+    this.envelope=0;this.quietFor=1;this.lastAttack=-Infinity;this.attackPeak=0;
+  }
   push(block,t){
     let sum=0,peak=0;for(const x of block){sum+=x*x;peak=Math.max(peak,Math.abs(x))}
-    const rms=Math.sqrt(sum/block.length),threshold=Math.max(.0018,this.floor*4.3)/this.sensitivity;
-    if(!this.capture&&t>=this.coolUntil&&rms>threshold&&peak>threshold*1.7&&rms>this.lastRms*1.45){
-      this.capture={data:new Float32Array(this.size),offset:0,t,peak:0};this.coolUntil=t+.086;
+    const dt=block.length/this.sr,rms=Math.sqrt(sum/block.length),threshold=Math.max(.0018,this.floor*4.3)/this.sensitivity;
+    const priorEnvelope=this.envelope;
+    // A peak-following envelope bridges the zero crossings of a resonant kick.
+    this.envelope=Math.max(rms,priorEnvelope*Math.exp(-dt/.035));
+    const released=this.quietFor>=.012;
+    const recent=t-this.lastAttack<this.ringGuard;
+    const freshRise=rms>Math.max(threshold,priorEnvelope*1.65,this.lastRms*1.25);
+    // A quiet gap alone is insufficient inside the reflection window: weak echoes
+    // are ignored, but a deliberate, substantial second attack can still pass.
+    const strongNewHit=peak>=this.attackPeak*.48&&rms>priorEnvelope*2.1;
+    const gate=!recent||(released&&peak>=this.attackPeak*.32)||strongNewHit;
+    if(!this.capture&&t>=this.coolUntil&&freshRise&&peak>threshold*1.7&&gate){
+      this.capture={data:new Float32Array(this.size),offset:0,t,peak:0};
+      this.coolUntil=t+.086;this.lastAttack=t;this.attackPeak=peak;this.quietFor=0;
     }
     if(this.capture){
       const c=this.capture,n=Math.min(block.length,c.data.length-c.offset);
-      c.data.set(block.subarray(0,n),c.offset);c.offset+=n;c.peak=Math.max(c.peak,peak);
+      c.data.set(block.subarray(0,n),c.offset);c.offset+=n;c.peak=Math.max(c.peak,peak);this.attackPeak=Math.max(this.attackPeak,peak);
       if(c.offset>=c.data.length){this.capture=null;this.onHit({time:c.t,features:features(c.data,this.sr),peak:c.peak});}
-    }else if(t>=this.coolUntil){
+    }else if(!recent&&t>=this.coolUntil){
       this.floor+=(Math.min(rms,this.floor*2.5)-this.floor)*(rms<this.floor?.05:.012);
       this.floor=clamp(this.floor,.00015,.07);
     }
+    if(rms<threshold*1.15)this.quietFor+=dt;else this.quietFor=0;
     this.lastRms=rms;return rms;
   }
 }

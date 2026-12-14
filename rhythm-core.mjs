@@ -51,23 +51,74 @@ export class TransientDetector{
     this.lastRms=rms;return rms;
   }
 }
+// Original arcade compositions. Steps are sixteenth notes (16 per bar).
 export const songs=[
- {name:'Opening Act',bpm:92,bars:16,level:0},
- {name:'Backbeat Brawl',bpm:112,bars:20,level:1},
- {name:'Final Encore',bpm:132,bars:24,level:2}
+ {name:'Neon Strut',style:'Disco / funk',bpm:100,bars:24,level:0,roots:[45,45,48,43],minor:true},
+ {name:'Velvet Voltage',style:'New jack swing',bpm:116,bars:32,level:1,roots:[41,44,46,43],minor:true},
+ {name:'Final Encore',style:'Eurodance / breakbeat',bpm:136,bars:32,level:2,roots:[45,41,48,43],minor:true}
 ];
+const grooves=[
+ [[0,8],[4,12]],[[0,6,10],[4,12]],[[0,8,14],[4,12]],[[0,10],[4,8,12]],
+ [[0,3,8,10],[4,12]],[[0,6,9,14],[4,12]],[[0,7,10],[4,12,15]],
+ [[0,6,8,14],[4,11,12]],[[0,2,6,10],[4,8,12,14]],[[0,3,7,10],[4,8,12,15]],
+ [[0,8],[4]],[[0,6,8,10],[4,12,14,15]]
+];
+export function section(song,bar){
+ if(bar<4)return 'INTRO';
+ if(bar<12)return 'VERSE';
+ if(bar<16)return 'BREAKDOWN';
+ if(bar<song.bars-4)return 'CHORUS';
+ return 'FINALE';
+}
+export function barPattern(song,bar){
+ const part=section(song,bar),i=bar%4,L=song.level;
+ if(part==='INTRO')return grooves[i===3?2:0];
+ if(part==='BREAKDOWN')return grooves[i===3?L===2?11:2:10];
+ if(part==='FINALE'&&i===3)return grooves[L===2?11:L===1?6:3];
+ if(part==='VERSE')return grooves[[0,1,2,3][i]+(L===0?0:L===1?4:4)];
+ if(L===0)return grooves[[1,3,2,1][i]];
+ if(L===1)return grooves[[4,5,6,4][i]];
+ return grooves[[7,8,9,11][i]];
+}
+export function stepTime(song,step){
+ const beat=60/song.bpm;
+ // New jack swing delays odd sixteenths by a small, consistent amount.
+ return (step/4+(song.level===1&&step%2!==0?.065:0))*beat;
+}
 export function chart(song){
-  const notes=[],beat=60/song.bpm;
-  const add=(b,kind)=>notes.push({time:b*beat,kind,state:'pending'});
-  for(let bar=0;bar<song.bars;bar++){
-    const b=bar*4;
-    add(b,'kick');add(b+1,'snare');add(b+2,'kick');add(b+3,'snare');
-    if(song.level>=1&&bar%2===1)add(b+2.5,'kick');
-    if(song.level>=1&&bar%4===3)add(b+3.5,'snare');
-    if(song.level>=2&&bar%2===0){add(b+.5,'kick');add(b+1.5,'snare')}
-    if(song.level>=2&&bar%4===3)add(b+3.75,'kick');
+ const notes=[];
+ for(let bar=0;bar<song.bars;bar++){
+  const [k,s]=barPattern(song,bar);
+  for(const [kind,steps] of [['kick',k],['snare',s]])for(const step of steps)notes.push({time:stepTime(song,bar*16+step),kind,state:'pending'});
+ }
+ return notes.sort((a,b)=>a.time-b.time);
+}
+const event=(step,kind,midi=0,length=1,velocity=1)=>({step,kind,midi,length,velocity});
+export function arrangement(song){
+ const out=[],L=song.level;
+ for(let bar=0;bar<song.bars;bar++){
+  const base=bar*16,part=section(song,bar),root=song.roots[bar%4],chorus=part==='CHORUS'||part==='FINALE',breakdown=part==='BREAKDOWN';
+  const [ks,ss]=barPattern(song,bar);
+  for(const step of ks)out.push(event(base+step,'kick',0,1,1));
+  for(const step of ss)out.push(event(base+step,'snare',0,1,step%4===0?1:.65));
+  // Open hats, syncopated closed hats and percussion accents.
+  for(let step=0;step<16;step+=breakdown?4:2)out.push(event(base+step,step%4===2?'openhat':'hat',0,1,step%4===0?.62:.48));
+  if(chorus&&L>0)for(let step of [3,7,11,15])out.push(event(base+step,'hat',0,1,.32));
+  if(bar%4===0)out.push(event(base,'crash',0,4,.6));
+  const bassSteps=breakdown?[0,8]:L===0?[0,3,6,8,11,14]:L===1?[0,3,6,9,12,14]:[0,2,4,6,8,10,12,14];
+  const bassOffsets=L===0?[0,0,7,12,7,3]:L===1?[0,7,0,12,7,3]:[0,12,0,7,0,12,7,3];
+  bassSteps.forEach((step,i)=>out.push(event(base+step,'bass',root-12+bassOffsets[i%bassOffsets.length],breakdown?6:L===2?1.4:2.2,.82)));
+  const minorChord=(root%12===9||root%12===5||root%12===10),third=minorChord?3:4;
+  const chord= [root+12,root+12+third,root+19];
+  const stabs=breakdown?[0]:chorus?[2,6,10,14]:L===1?[3,10,14]:[2,10];
+  for(let step of stabs)for(let midi of chord)out.push(event(base+step,breakdown?'pad':'stab',midi,breakdown?15:1.5,breakdown?.38:.65));
+  // Distinct original hooks, repeated in four-bar phrases with call-and-response.
+  if(chorus||part==='VERSE'&&bar%2===1){
+   const hooks=[[[0,12],[3,15],[6,19],[10,17],[14,15]],[[0,19],[2,17],[5,15],[8,12],[11,15],[14,17]],[[0,12],[2,19],[4,24],[7,22],[8,19],[11,15],[14,17]]];
+   const hook=hooks[L];for(let [step,interval] of hook){let n=root+12+interval-12;if(bar%4===3)n-=step>8?5:0;out.push(event(base+step,'lead',n,step===14?1.7:2,chorus?1:.55))}
   }
-  return notes.sort((a,b)=>a.time-b.time);
+ }
+ return out.map(e=>({...e,time:stepTime(song,e.step),duration:e.length*60/song.bpm/4})).sort((a,b)=>a.time-b.time);
 }
 export function judge(notes,kind,t,window=.16){
   let best=null,delta=Infinity;for(const n of notes){if(n.state!=='pending'||n.kind!==kind)continue;const d=Math.abs(n.time-t);if(d<=window&&d<delta){best=n;delta=d}}

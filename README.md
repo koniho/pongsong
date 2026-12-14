@@ -37,3 +37,13 @@ The test suite extracts the production pitch/physics functions, checks synthetic
 ## Tech
 
 Three.js, Web Audio API, native JavaScript, HTML/CSS. Original synthesized sound effects, procedural arena effects, and vector diva portraits.
+
+## Vocal training and local versus
+
+Select **Vocal training** before a match. Set a comfortable low and high note using the controls below the stage, then match eight target positions. The on-stage pitch ladder shows note names/frequencies, the pink cursor shows your paddle, and Hear target plays a reference tone. Hold each target for approximately 0.55 seconds.
+
+Select **2P Versus** for a first-to-seven human-versus-human battle. Both players have the same three powers. Player 1 uses W/S and Z/X/C; player 2 uses Up/Down and J/K/L. On touchscreens drag on your own half and tap your own power pads.
+
+Choose a microphone for either player in the versus setup, or click Find microphones to list connected devices. Dual voice mode requires two distinct microphone devices; one shared microphone cannot reliably isolate two singers. Headset microphones reduce acoustic bleed. Train P1 and Train P2 let each singer calibrate independently. The game does not transmit microphone data.
+
+Tests now also cover both sides' power behavior, simultaneous keyboard inputs, and separate practice pitch ranges.
